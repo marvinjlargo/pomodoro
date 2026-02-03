@@ -1,0 +1,729 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Pomodoro</title>
+  <style>
+    :root { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0b0c10; color: #eaf0ff; }
+    .app { width: min(880px, 92vw); display: grid; gap: 14px; }
+    .card { background: #121425; border: 1px solid #22264a; border-radius: 16px; padding: 16px; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+    .modes { display: flex; gap: 8px; flex-wrap: wrap; }
+    button, input, select { font: inherit; }
+    button {
+      border: 1px solid #2a2f5c; background: #171a33; color: #eaf0ff;
+      padding: 10px 12px; border-radius: 12px; cursor: pointer;
+    }
+    button:hover { background: #1b1f3d; }
+    button.primary { border-color: #3d46a6; background: #232a66; }
+    button.primary:hover { background: #2a3277; }
+    button.danger { border-color: #7a2f3b; background: #2a1317; }
+    button.danger:hover { background: #37181d; }
+    button.ghost { background: transparent; }
+    button.active { outline: 2px solid #6f7bff; outline-offset: 2px; }
+    .timer {
+      display: grid; place-items: center; gap: 6px;
+      padding: 18px 10px;
+    }
+    .time { font-size: clamp(44px, 8vw, 78px); font-weight: 750; letter-spacing: 1px; }
+    .sub { opacity: .8; font-size: 14px; text-align: center; }
+    .stats { display: flex; gap: 12px; flex-wrap: wrap; }
+    .pill { border: 1px solid #2a2f5c; border-radius: 999px; padding: 8px 12px; background: #14183a; }
+    .grid { display: grid; grid-template-columns: 1.1fr .9fr; gap: 14px; }
+    @media (max-width: 900px) { .grid { grid-template-columns: 1fr; } }
+    .tasks { display: grid; gap: 10px; }
+    .tasks form { display: flex; gap: 8px; flex-wrap: wrap; }
+    .tasks input[type="text"] {
+      flex: 1; min-width: 220px;
+      border: 1px solid #2a2f5c; background: #0f122a; color: #eaf0ff;
+      padding: 10px 12px; border-radius: 12px;
+    }
+    .tasks input[type="number"] {
+      width: 90px;
+      border: 1px solid #2a2f5c; background: #0f122a; color: #eaf0ff;
+      padding: 10px 12px; border-radius: 12px;
+    }
+    .tasklist { display: grid; gap: 8px; }
+    .task {
+      display: grid; grid-template-columns: auto 1fr auto auto; gap: 10px;
+      align-items: center; padding: 10px 12px; border-radius: 14px;
+      border: 1px solid #22264a; background: #0f122a;
+    }
+    .task small { opacity: .75; }
+    .task .name { display: flex; flex-direction: column; gap: 2px; }
+    .task .name strong { font-weight: 650; }
+    .task input[type="checkbox"] { width: 18px; height: 18px; }
+    .task button { padding: 8px 10px; border-radius: 12px; }
+    dialog {
+      width: min(640px, 92vw);
+      border: 1px solid #2a2f5c; border-radius: 16px;
+      background: #101330; color: #eaf0ff;
+      box-shadow: 0 20px 70px rgba(0,0,0,.45);
+    }
+    dialog::backdrop { background: rgba(0,0,0,.55); }
+    .settings { display: grid; gap: 12px; }
+    .settings .row { justify-content: flex-start; }
+    label { display: grid; gap: 6px; font-size: 14px; opacity: .9; }
+    .settings input[type="number"], .settings select {
+      border: 1px solid #2a2f5c; background: #0f122a; color: #eaf0ff;
+      padding: 10px 12px; border-radius: 12px;
+      width: 140px;
+    }
+    .settings input[type="checkbox"] { width: 18px; height: 18px; }
+    .kbd { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      border: 1px solid #2a2f5c; border-bottom-width: 3px; padding: 2px 6px; border-radius: 8px; background: #0f122a;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div class="card">
+      <div class="row">
+        <div class="modes">
+          <button id="modeWork" class="ghost">Pomodoro</button>
+          <button id="modeShort" class="ghost">Short Break</button>
+          <button id="modeLong" class="ghost">Long Break</button>
+        </div>
+        <div class="row" style="gap:8px;">
+          <button id="btnSettings">Settings</button>
+          <button id="btnNotify">Enable Notifications</button>
+        </div>
+      </div>
+
+      <div class="timer">
+        <div id="labelMode" class="sub">Pomodoro</div>
+        <div id="time" class="time">25:00</div>
+        <div class="row" style="justify-content:center; gap:10px;">
+          <button id="btnStartPause" class="primary">Start</button>
+          <button id="btnReset" class="danger">Reset</button>
+          <button id="btnSkip">Skip</button>
+        </div>
+        <div class="sub">
+          Shortcuts:
+          <span class="kbd">Space</span> start/pause,
+          <span class="kbd">Alt</span>+<span class="kbd">P</span>/<span class="kbd">S</span>/<span class="kbd">L</span> modes,
+          <span class="kbd">Alt</span>+<span class="kbd">R</span> reset
+        </div>
+      </div>
+
+      <div class="stats">
+        <div class="pill">Done today: <strong id="statDone">0</strong></div>
+        <div class="pill">In cycle: <strong id="statCycle">0</strong> / 4</div>
+        <div class="pill">Focus (today): <strong id="statFocus">0</strong> min</div>
+        <div class="pill">Next long break after <strong id="statNextLong">4</strong></div>
+      </div>
+    </div>
+
+    <div class="grid">
+      <div class="card tasks">
+        <div class="row">
+          <strong>Tasks (optional)</strong>
+          <small class="sub" style="text-align:right; max-width:520px;">
+            Select a task, then run Pomodoros. (Stored locally in your browser.)
+          </small>
+        </div>
+
+        <form id="taskForm" autocomplete="off">
+          <input id="taskName" type="text" placeholder="Add a task (e.g., 'Write report')" required />
+          <input id="taskEst" type="number" min="1" value="1" title="Estimate Pomodoros" />
+          <button class="primary" type="submit">Add</button>
+        </form>
+
+        <div class="tasklist" id="taskList"></div>
+      </div>
+
+      <div class="card">
+        <strong>How it behaves</strong>
+        <ul>
+          <li>Work → Short Break automatically, and after 4 Pomodoros → Long Break.</li>
+          <li>End-of-timer: plays a short beep + (optional) desktop notification.</li>
+          <li>Settings + tasks persist with <code>localStorage</code>.</li>
+        </ul>
+        <small class="sub">
+          This mirrors the common “simple web timer” core: modes, pause/reset, notifications, keyboard shortcuts, customizable times. :contentReference[oaicite:2]{index=2}
+        </small>
+      </div>
+    </div>
+  </div>
+
+  <dialog id="dlg">
+    <form method="dialog" class="settings" id="settingsForm">
+      <div class="row" style="justify-content:space-between;">
+        <strong>Settings</strong>
+        <button value="cancel">✕</button>
+      </div>
+
+      <div class="row" style="gap:14px; flex-wrap:wrap;">
+        <label>Pomodoro (min)
+          <input id="setWork" type="number" min="1" max="180" />
+        </label>
+        <label>Short break (min)
+          <input id="setShort" type="number" min="1" max="60" />
+        </label>
+        <label>Long break (min)
+          <input id="setLong" type="number" min="1" max="90" />
+        </label>
+        <label>Long break after (Pomodoros)
+          <input id="setLongEvery" type="number" min="2" max="12" />
+        </label>
+      </div>
+
+      <div class="row" style="gap:14px; flex-wrap:wrap;">
+        <label style="grid-auto-flow: column; align-items:center; gap:10px;">
+          <input id="setAutoStart" type="checkbox" />
+          Auto-start next session
+        </label>
+
+        <label style="grid-auto-flow: column; align-items:center; gap:10px;">
+          <input id="setTitle" type="checkbox" />
+          Show time in tab title
+        </label>
+
+        <label>Alarm sound
+          <select id="setSound">
+            <option value="beep">Beep</option>
+            <option value="double">Double beep</option>
+            <option value="none">None</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="row" style="justify-content:flex-end; gap:10px;">
+        <button id="btnClear" type="button" class="danger">Clear all data</button>
+        <button value="save" class="primary">Save</button>
+      </div>
+
+      <small class="sub">
+        Custom times + sound/volume + notifications are common baseline features in popular web timers. :contentReference[oaicite:3]{index=3}
+      </small>
+    </form>
+  </dialog>
+
+<script>
+(() => {
+  // ---------- Storage ----------
+  const LS_KEY = "simple_pomodoro_v1";
+  const todayKey = () => new Date().toISOString().slice(0,10);
+
+  const defaultState = () => ({
+    settings: {
+      workMin: 25,
+      shortMin: 5,
+      longMin: 15,
+      longEvery: 4,
+      autoStart: false,
+      showTitle: true,
+      sound: "beep",
+      notifications: false
+    },
+    timer: {
+      mode: "work",           // "work" | "short" | "long"
+      remainingSec: 25 * 60,
+      running: false,
+      startedAt: null,        // timestamp when last started (for drift correction)
+      baseRemainingSec: 25*60 // remaining sec at start
+    },
+    stats: {
+      day: todayKey(),
+      doneToday: 0,
+      focusMinToday: 0,
+      cycleCount: 0 // pomodoros completed toward long break
+    },
+    tasks: {
+      items: [],              // {id,name,est,done,pomosDone}
+      selectedId: null
+    }
+  });
+
+  let state = load();
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(LS_KEY);
+      if (!raw) return defaultState();
+      const parsed = JSON.parse(raw);
+
+      // merge with defaults (simple shallow+manual for safety)
+      const d = defaultState();
+      const s = Object.assign(d, parsed);
+      s.settings = Object.assign(d.settings, parsed.settings || {});
+      s.timer = Object.assign(d.timer, parsed.timer || {});
+      s.stats = Object.assign(d.stats, parsed.stats || {});
+      s.tasks = Object.assign(d.tasks, parsed.tasks || {});
+      s.tasks.items = Array.isArray(s.tasks.items) ? s.tasks.items : [];
+      if (s.stats.day !== todayKey()) {
+        s.stats.day = todayKey();
+        s.stats.doneToday = 0;
+        s.stats.focusMinToday = 0;
+        s.stats.cycleCount = 0;
+      }
+      return s;
+    } catch {
+      return defaultState();
+    }
+  }
+
+  function save() {
+    localStorage.setItem(LS_KEY, JSON.stringify(state));
+  }
+
+  // ---------- DOM ----------
+  const $ = (id) => document.getElementById(id);
+
+  const timeEl = $("time");
+  const labelModeEl = $("labelMode");
+  const btnStartPause = $("btnStartPause");
+  const btnReset = $("btnReset");
+  const btnSkip = $("btnSkip");
+
+  const modeBtns = {
+    work: $("modeWork"),
+    short: $("modeShort"),
+    long: $("modeLong"),
+  };
+
+  const statDone = $("statDone");
+  const statCycle = $("statCycle");
+  const statFocus = $("statFocus");
+  const statNextLong = $("statNextLong");
+
+  const dlg = $("dlg");
+  const btnSettings = $("btnSettings");
+  const settingsForm = $("settingsForm");
+  const btnClear = $("btnClear");
+
+  const setWork = $("setWork");
+  const setShort = $("setShort");
+  const setLong = $("setLong");
+  const setLongEvery = $("setLongEvery");
+  const setAutoStart = $("setAutoStart");
+  const setTitle = $("setTitle");
+  const setSound = $("setSound");
+
+  const btnNotify = $("btnNotify");
+
+  const taskForm = $("taskForm");
+  const taskName = $("taskName");
+  const taskEst = $("taskEst");
+  const taskList = $("taskList");
+
+  // ---------- Timer ----------
+  let tickHandle = null;
+
+  const modeLabel = (m) => m === "work" ? "Pomodoro" : (m === "short" ? "Short Break" : "Long Break");
+
+  function modeDurationSec(mode) {
+    const s = state.settings;
+    if (mode === "work") return s.workMin * 60;
+    if (mode === "short") return s.shortMin * 60;
+    return s.longMin * 60;
+  }
+
+  function format(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const m = String(Math.floor(s / 60)).padStart(2, "0");
+    const r = String(s % 60).padStart(2, "0");
+    return `${m}:${r}`;
+  }
+
+  function setMode(mode, { resetRemaining = true } = {}) {
+    state.timer.mode = mode;
+    if (resetRemaining) {
+      state.timer.remainingSec = modeDurationSec(mode);
+      state.timer.baseRemainingSec = state.timer.remainingSec;
+      state.timer.startedAt = null;
+    }
+    state.timer.running = false;
+    stopTick();
+    updateUI();
+    save();
+  }
+
+  function start() {
+    if (state.timer.running) return;
+    state.timer.running = true;
+    state.timer.startedAt = Date.now();
+    state.timer.baseRemainingSec = state.timer.remainingSec;
+    startTick();
+    updateUI();
+    save();
+  }
+
+  function pause() {
+    if (!state.timer.running) return;
+    // compute remaining using drift correction before stopping
+    refreshRemaining();
+    state.timer.running = false;
+    state.timer.startedAt = null;
+    stopTick();
+    updateUI();
+    save();
+  }
+
+  function reset() {
+    pause();
+    state.timer.remainingSec = modeDurationSec(state.timer.mode);
+    state.timer.baseRemainingSec = state.timer.remainingSec;
+    state.timer.startedAt = null;
+    updateUI();
+    save();
+  }
+
+  function skip() {
+    pause();
+    onTimerComplete(true);
+  }
+
+  function startTick() {
+    stopTick();
+    tickHandle = setInterval(() => {
+      refreshRemaining();
+      if (state.timer.remainingSec <= 0) {
+        pause();
+        onTimerComplete(false);
+        return;
+      }
+      updateUI();
+    }, 250);
+  }
+
+  function stopTick() {
+    if (tickHandle) clearInterval(tickHandle);
+    tickHandle = null;
+  }
+
+  function refreshRemaining() {
+    if (!state.timer.running || !state.timer.startedAt) return;
+    const elapsed = (Date.now() - state.timer.startedAt) / 1000;
+    state.timer.remainingSec = Math.max(0, state.timer.baseRemainingSec - elapsed);
+  }
+
+  // ---------- Completion logic ----------
+  function onTimerComplete(skipped) {
+    const mode = state.timer.mode;
+
+    if (!skipped && mode === "work") {
+      // stats
+      state.stats.doneToday += 1;
+      state.stats.cycleCount += 1;
+      state.stats.focusMinToday += state.settings.workMin;
+
+      // task pomodoro count
+      const sel = state.tasks.items.find(t => t.id === state.tasks.selectedId);
+      if (sel && !sel.done) sel.pomosDone = (sel.pomosDone || 0) + 1;
+    }
+
+    save();
+    if (!skipped) notifyEnd(mode);
+
+    // decide next mode
+    if (mode === "work") {
+      const longEvery = state.settings.longEvery;
+      const cycle = state.stats.cycleCount;
+      if (cycle >= longEvery) {
+        state.stats.cycleCount = 0;
+        setMode("long");
+      } else {
+        setMode("short");
+      }
+    } else {
+      setMode("work");
+    }
+
+    if (state.settings.autoStart && !skipped) {
+      start();
+    } else {
+      updateUI();
+    }
+    save();
+  }
+
+  // ---------- Notifications + sound ----------
+  async function requestNotifications() {
+    if (!("Notification" in window)) {
+      alert("Your browser does not support desktop notifications.");
+      return false;
+    }
+    if (Notification.permission === "granted") return true;
+    const res = await Notification.requestPermission();
+    return res === "granted";
+  }
+
+  function notifyEnd(mode) {
+    // sound
+    if (state.settings.sound !== "none") playBeep(state.settings.sound);
+
+    // desktop notification (optional)
+    if (state.settings.notifications && "Notification" in window && Notification.permission === "granted") {
+      const nextText = mode === "work" ? "Break time." : "Back to focus.";
+      new Notification("Pomodoro", { body: `Time's up! ${nextText}` });
+    }
+  }
+
+  function playBeep(kind) {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const now = ctx.currentTime;
+      const doTone = (t0) => {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = "sine";
+        o.frequency.value = 880;
+        g.gain.value = 0.001;
+        o.connect(g);
+        g.connect(ctx.destination);
+        o.start(t0);
+        // quick envelope
+        g.gain.exponentialRampToValueAtTime(0.2, t0 + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.18);
+        o.stop(t0 + 0.2);
+      };
+      doTone(now + 0.01);
+      if (kind === "double") doTone(now + 0.35);
+      setTimeout(() => ctx.close(), 900);
+    } catch {
+      // ignore
+    }
+  }
+
+  // ---------- Tasks ----------
+  function uid() {
+    return Math.random().toString(16).slice(2) + Date.now().toString(16);
+  }
+
+  function addTask(name, est) {
+    state.tasks.items.unshift({
+      id: uid(),
+      name: name.trim(),
+      est: Math.max(1, Number(est) || 1),
+      done: false,
+      pomosDone: 0
+    });
+    if (!state.tasks.selectedId) state.tasks.selectedId = state.tasks.items[0].id;
+    save();
+    renderTasks();
+  }
+
+  function toggleTaskDone(id) {
+    const t = state.tasks.items.find(x => x.id === id);
+    if (!t) return;
+    t.done = !t.done;
+    save();
+    renderTasks();
+  }
+
+  function removeTask(id) {
+    state.tasks.items = state.tasks.items.filter(x => x.id !== id);
+    if (state.tasks.selectedId === id) {
+      state.tasks.selectedId = state.tasks.items.find(x => !x.done)?.id || state.tasks.items[0]?.id || null;
+    }
+    save();
+    renderTasks();
+  }
+
+  function selectTask(id) {
+    state.tasks.selectedId = id;
+    save();
+    renderTasks();
+  }
+
+  function renderTasks() {
+    taskList.innerHTML = "";
+    for (const t of state.tasks.items) {
+      const row = document.createElement("div");
+      row.className = "task";
+      row.innerHTML = `
+        <input type="checkbox" ${t.done ? "checked" : ""} aria-label="Mark done">
+        <div class="name">
+          <strong></strong>
+          <small></small>
+        </div>
+        <button class="ghost" title="Select task">Select</button>
+        <button class="danger" title="Remove task">Remove</button>
+      `;
+      row.querySelector("strong").textContent = t.name;
+      row.querySelector("small").textContent = `Progress: ${t.pomosDone || 0}/${t.est} pomodoros`;
+      const cb = row.querySelector('input[type="checkbox"]');
+      cb.addEventListener("change", () => toggleTaskDone(t.id));
+
+      const btnSel = row.querySelectorAll("button")[0];
+      btnSel.textContent = (state.tasks.selectedId === t.id) ? "Selected" : "Select";
+      if (state.tasks.selectedId === t.id) btnSel.classList.add("active");
+      btnSel.addEventListener("click", () => selectTask(t.id));
+
+      const btnRem = row.querySelectorAll("button")[1];
+      btnRem.addEventListener("click", () => removeTask(t.id));
+
+      if (t.done) row.style.opacity = "0.65";
+      taskList.appendChild(row);
+    }
+    updateUI();
+  }
+
+  // ---------- UI ----------
+  function updateUI() {
+    // timer display
+    const display = format(state.timer.remainingSec);
+    timeEl.textContent = display;
+
+    // mode label + active buttons
+    labelModeEl.textContent = modeLabel(state.timer.mode);
+    for (const [m, b] of Object.entries(modeBtns)) {
+      b.classList.toggle("active", m === state.timer.mode);
+    }
+
+    // start/pause label
+    btnStartPause.textContent = state.timer.running ? "Pause" : "Start";
+
+    // title
+    if (state.settings.showTitle) {
+      document.title = `${display} • ${modeLabel(state.timer.mode)}`;
+    } else {
+      document.title = "Pomodoro";
+    }
+
+    // stats
+    statDone.textContent = String(state.stats.doneToday);
+    statCycle.textContent = String(state.stats.cycleCount);
+    statFocus.textContent = String(state.stats.focusMinToday);
+    statNextLong.textContent = String(Math.max(0, state.settings.longEvery - state.stats.cycleCount));
+
+    // notification button state
+    if (!("Notification" in window)) {
+      btnNotify.disabled = true;
+      btnNotify.textContent = "Notifications not supported";
+    } else if (Notification.permission === "granted") {
+      btnNotify.textContent = state.settings.notifications ? "Notifications: ON" : "Notifications: OFF";
+      btnNotify.classList.toggle("active", state.settings.notifications);
+    } else {
+      btnNotify.textContent = "Enable Notifications";
+      btnNotify.classList.remove("active");
+    }
+  }
+
+  // ---------- Event wiring ----------
+  modeBtns.work.addEventListener("click", () => { pause(); setMode("work"); });
+  modeBtns.short.addEventListener("click", () => { pause(); setMode("short"); });
+  modeBtns.long.addEventListener("click", () => { pause(); setMode("long"); });
+
+  btnStartPause.addEventListener("click", () => state.timer.running ? pause() : start());
+  btnReset.addEventListener("click", reset);
+  btnSkip.addEventListener("click", skip);
+
+  btnSettings.addEventListener("click", () => {
+    // populate
+    setWork.value = state.settings.workMin;
+    setShort.value = state.settings.shortMin;
+    setLong.value = state.settings.longMin;
+    setLongEvery.value = state.settings.longEvery;
+    setAutoStart.checked = state.settings.autoStart;
+    setTitle.checked = state.settings.showTitle;
+    setSound.value = state.settings.sound;
+    dlg.showModal();
+  });
+
+  settingsForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+  });
+
+  settingsForm.addEventListener("close", () => {
+    // If closed with save, keep values; if cancel, ignore.
+    // dialog returnValue is set by button value, but we use default close,
+    // so we treat "save" if the active element isn't cancel button.
+  });
+
+  settingsForm.addEventListener("click", (e) => {
+    const target = e.target;
+    if (!(target instanceof HTMLElement)) return;
+    if (target.getAttribute("value") === "cancel") return;
+
+    // If clicked "Save" button (value="save"), apply.
+    if (target.getAttribute("value") === "save") {
+      const work = clampInt(setWork.value, 1, 180, 25);
+      const sh = clampInt(setShort.value, 1, 60, 5);
+      const lo = clampInt(setLong.value, 1, 90, 15);
+      const every = clampInt(setLongEvery.value, 2, 12, 4);
+
+      state.settings.workMin = work;
+      state.settings.shortMin = sh;
+      state.settings.longMin = lo;
+      state.settings.longEvery = every;
+      state.settings.autoStart = !!setAutoStart.checked;
+      state.settings.showTitle = !!setTitle.checked;
+      state.settings.sound = setSound.value || "beep";
+
+      // reset remaining for current mode if not running (so it reflects changes)
+      if (!state.timer.running) {
+        state.timer.remainingSec = modeDurationSec(state.timer.mode);
+        state.timer.baseRemainingSec = state.timer.remainingSec;
+        state.timer.startedAt = null;
+      }
+      save();
+      updateUI();
+      dlg.close();
+    }
+  });
+
+  btnClear.addEventListener("click", () => {
+    if (!confirm("Clear all saved tasks, settings, and stats?")) return;
+    localStorage.removeItem(LS_KEY);
+    state = defaultState();
+    setMode("work");
+    renderTasks();
+    updateUI();
+  });
+
+  btnNotify.addEventListener("click", async () => {
+    const ok = await requestNotifications();
+    if (!ok) return;
+    state.settings.notifications = !state.settings.notifications;
+    save();
+    updateUI();
+  });
+
+  taskForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    addTask(taskName.value, taskEst.value);
+    taskName.value = "";
+    taskEst.value = "1";
+    taskName.focus();
+  });
+
+  // keyboard shortcuts (similar to TomatoTimer baseline)
+  document.addEventListener("keydown", (e) => {
+    // Space toggles start/stop (but avoid when typing)
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
+    const typing = tag === "input" || tag === "textarea" || (e.target && e.target.isContentEditable);
+
+    if (!typing && e.code === "Space") {
+      e.preventDefault();
+      state.timer.running ? pause() : start();
+      return;
+    }
+    if (e.altKey && !typing) {
+      const k = e.key.toLowerCase();
+      if (k === "p") { e.preventDefault(); pause(); setMode("work"); }
+      if (k === "s") { e.preventDefault(); pause(); setMode("short"); }
+      if (k === "l") { e.preventDefault(); pause(); setMode("long"); }
+      if (k === "r") { e.preventDefault(); reset(); }
+    }
+  });
+
+  function clampInt(v, min, max, fallback) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(min, Math.min(max, Math.round(n)));
+  }
+
+  // Initialize UI + ensure timer remaining matches mode duration if corrupt
+  if (!Number.isFinite(state.timer.remainingSec) || state.timer.remainingSec <= 0) {
+    state.timer.remainingSec = modeDurationSec(state.timer.mode);
+  }
+  renderTasks();
+  updateUI();
+})();
+</script>
+</body>
+</html>
